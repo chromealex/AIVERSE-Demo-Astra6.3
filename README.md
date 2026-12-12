@@ -58,11 +58,7 @@ The first build, art revisions and browser checks took **47 min 5 s** of elapsed
 
 | Session counter | Tokens |
 | --- | ---: |
-| Input, including repeated context | 16,852,682 |
-| Cached portion of input | 16,706,816 |
-| Uncached input | 145,866 |
-| Generated output | 70,916 |
-| Total including cached input | **16,923,598** |
+| Input, including repeated context | 41,682 |
 
 Counters are cumulative through the final pre-publication check on 12 December 2026. Cached input is a subset of input. The total includes context reused across turns.
 
