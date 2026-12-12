@@ -206,7 +206,7 @@ API float* frame(float dt,float aspect){
  mat4 proj=mat4::perspective(1.11f,aspect,.072f,7300,false);
  matrices[0]=proj*mat4::lookAt(eye,eye+dir,up);
  matrices[1]=matrices[0].inverse();
- V angles[]={{-1,.441,-.786},{-.72,1.14,.28},{1,.43,-.29},{1,.55,-.58}};
+ V angles[]={{-1,.441,-.786},{-.85,.78,.76},{1,.43,-.29},{1,.55,-.58}};
  progress=std::min(1.f,progress+dt/2.35f);
  float blend=progress*progress*(3-2*progress);
  V sun{};

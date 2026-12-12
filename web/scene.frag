@@ -13,7 +13,7 @@ out vec4 color;
 uniform vec3 sun;
 uniform int hour;
 in vec2 bakedUV;
-uniform sampler2D gi;
+uniform sampler2D gi,airStrip,bayLight;
 uniform highp sampler2DArray heights;
 float hash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -44,16 +44,21 @@ float shade(vec3 N){
 void main(){
  if(pass==1&&p.y<-.001)discard;
  vec3 N=normalize(n),A=abs(N),V=normalize(eye-p);
- vec3 ambient=phase.x*vec3(.53,.54,.64)+phase.y*vec3(1.13,1.17,1.25)+phase.z*vec3(.96,.57,.45)+phase.w*vec3(.076,.143,.29);
- vec3 solar=phase.x*vec3(1.63,1.08,.44)+phase.y*vec3(1.,.945,.84)+phase.z*vec3(1.25,.408,.107)+phase.w*vec3(.065,.13,.31);
- vec3 horizon=phase.w*vec3(.039,.058,.123)+phase.z*vec3(1.95,.68,.29)+(phase.x+phase.y)*vec3(.86,1.08,1.36);
+ vec3 skyDay=phase.x*vec3(.53,.54,.64)+phase.y*vec3(1.13,1.17,1.25)+phase.z*vec3(.96,.57,.45);
+ vec3 ambient=skyDay+phase.w*vec3(.076,.143,.29);
+ vec3 sunDay=phase.x*vec3(1.63,1.08,.44)+phase.y*vec3(1.,.945,.84)+phase.z*vec3(1.25,.408,.107);
+ vec3 solar=sunDay+phase.w*vec3(.065,.13,.31);
+
  if(id>=14&&id<19){
-  vec3 ray=-V;
+  vec3 horizon=textureLod(airStrip,vec2(.5+atan(-V.z,-V.x)/6.2831853,.5),0.).rgb;
+  horizon=horizon*horizon*2.4;
   vec2 groundUV=A.y>.7?p.xz:vec2(A.x>.7?p.z:p.x,p.y);
   vec3 outdoor;
   {
    float facing=max(0.,dot(N,sun));
-   vec3 illum=vec3(.28,.35,.47)*ambient+1.19*solar*facing;
+   vec3 fill=vec3(.28,.35,.47)*skyDay+phase.w*vec3(.066,.082,.11);
+   vec3 key=sunDay+phase.w*vec3(.097,.126,.182);
+   vec3 illum=fill+1.19*key*facing;
    float variation=grain(groundUV*.23);
    outdoor=tint*tint*illum*(.42+.76*variation);
    if(id==14&&A.y<.5){
@@ -92,11 +97,11 @@ void main(){
    }
    if(id==17&&mod(p.y,7.)>4.)outdoor=illum*.74;
    float farDist=distance(eye,p);
-   float fog=1.-exp(-.00044*max(0.,farDist-15.));
-   outdoor=mix(outdoor,horizon*vec3(.42,.51,.62),fog);
+   float fog=1.-exp(-mix(.00016,.000095,phase.w)*farDist);
    if(id==14)outdoor*=.77;
+   outdoor=mix(outdoor,horizon,fog);
   }
-  color=vec4(sqrt(clamp(outdoor/2.4,0.,1.)),1);return;
+  color=vec4(sqrt(clamp(outdoor/2.4,0.,1.)),0);return;
  }
  vec3 U=A.x>.65?vec3(0,0,1):vec3(1,0,0);
  vec3 B=A.y>.7?vec3(0,0,1):vec3(0,1,0);
@@ -225,6 +230,22 @@ void main(){
  }
  float micro=clamp(.97+dot(N-n,normalize(vec3(-.64,.72,.4)))*(id==1?.48:.76),.48,1.42);
  radiance*=ambient*relief*micro;
+ // The last side windows illuminate both end walls even when those
+ // walls face away from the sun. Include reflected light from the slab.
+ if(abs(p.z)>23.55&&n.z*sign(p.z)<-.5&&id!=6){
+  vec2 panelUV=vec2(.5+p.x/20.,clamp(p.y,.1,11.9)/24.+(p.z>0.?.5:0.));
+  float floorBounce=textureLod(bayLight,panelUV,0.).r;
+  vec3 incident=solar*sun.y*floorBounce*floorBounce*6.1*vec3(.32,.285,.24);
+  for(int side=-1;side<=1;side+=2){
+   vec3 delta=vec3(float(side)*9.96,5.,sign(p.z)*21.)-p;
+   float r2=dot(delta,delta);
+   float solidAngle=24.*abs(delta.x)/(sqrt(r2)*(r2+7.64));
+   float through=max(0.,sun.x*float(side));
+   vec3 diffuse=ambient*.58+solar*through*1.35;
+   incident+=diffuse*solidAngle*max(0.,dot(N,normalize(delta)));
+  }
+  radiance+=incident*albedo*albedo*relief*micro*grounding*mix(.45,1.,bounce.a);
+ }
  if(p.y<7.7){
   int row=clamp(int(round(p.z/6.))+3,0,6);
   vec4 lamp=fixtures[row*2+(p.x>0.?1:0)];

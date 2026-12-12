@@ -1,7 +1,7 @@
 import {virtualShadows} from './pages.js'
 const canvas=document.querySelector('canvas'),load=document.querySelector('#load'),help=document.querySelector('aside')
 const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
-const release='physical-sky-1'
+const release='bay-light-1'
 const asset=f=>fetch(f+'?v='+release).then(response=>{
  if(!response.ok)throw Error('Failed to load '+f+' ('+response.status+')')
  return response
@@ -76,20 +76,35 @@ async function start(){
  const shaderText=ptr=>new TextDecoder().decode(m.HEAPU8.subarray(ptr,m.HEAPU8.indexOf(0,ptr)))
  const skyPass=program(quad.replaceAll('uv','uv0').replace('0,1);','1,1);'),
   sky.replace('// ENGINE_HELPERS',shaderText(m._skyHelpers())).replace('// ENGINE_BODY',shaderText(m._skyBody())))
+ const airStrip=target(128,1,false)
+ const bounce=program(quad,await source('bounce.frag'))
+ const floorLight=target(256,512,false,true),bayLight=target(128,144,false)
  const skyUniforms=['celX','celY','celZ','moon','sun','air','layer','moonLight']
  function skyBackground(dst,pass){
   gl.useProgram(p=skyPass);gl.bindVertexArray(null)
   gl.depthFunc(gl.LEQUAL);gl.depthMask(false)
+  gl.uniform1i(loc('horizonPass'),pass===0)
   mat('invVP',pass===1?7:1)
   gl.uniform2f(loc('size'),dst.w,dst.h);gl.uniform1f(loc('time'),performance.now()*.001)
   skyUniforms.forEach((name,i)=>gl.uniform4fv(loc(name),data.subarray(80+i*4,84+i*4)))
   gl.drawArrays(gl.TRIANGLES,0,3)
   gl.depthMask(true);gl.depthFunc(gl.LESS)
  }
+ // Only rebuild the sky colours and wall bounce when the key light moves.
+ function updateLighting(){
+  gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null)
+  begin(floorLight,bounce);mat('light',2);bind('shadow',shadow.z,1)
+  gl.uniform1i(loc('gather'),0);bind('floorLight',null,0)
+  gl.drawArrays(gl.TRIANGLES,0,3)
+  begin(bayLight,bounce);bind('floorLight',floorLight.rgb,0);gl.generateMipmap(T)
+  gl.uniform1i(loc('gather'),1);gl.drawArrays(gl.TRIANGLES,0,3)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,airStrip.fb);gl.viewport(0,0,airStrip.w,1)
+  skyBackground(airStrip,0)
+ }
  const grass=program(await source('grass.vert'),`in vec3 blade;uniform vec4 phase;out vec4 color;
  void main(){
-  vec3 lit=phase.x*vec3(1.,.86,.62)+phase.y*vec3(1.17,1.14,1.06)+phase.z*vec3(1.,.55,.29)+phase.w*vec3(.14,.26,.45);
-  color=vec4(blade*lit*.85,1.);
+  vec3 lit=phase.x*vec3(1.,.86,.62)+phase.y*vec3(1.17,1.14,1.06)+phase.z*vec3(1.,.55,.29)+phase.w*vec3(.24,.30,.39);
+  color=vec4(blade*lit*.85,0.);
  }`)
  const geometry=program(vert,frag.replace('// SKY',trace)),sun=program(vert,'void main(){}'),volume=program(quad,air),compose=program(quad,post)
  const dust=program(dustVert,`in float glow;out vec4 color;
@@ -156,6 +171,7 @@ async function start(){
   mat('vp',[2,3,0][pass]);gl.uniform1i(loc('pass'),pass)
   if(pass){
    mat('light',2);gl.uniform4fv(loc('fixtures[0]'),lampData);gl.uniform3f(loc('eye'),data[64],pass==1?-data[65]:data[65],data[66])
+   bind('airStrip',airStrip.rgb,10);bind('bayLight',bayLight.rgb,11)
    bind('tree',tree,9);bind('heights',relief,7,A);bind('gi',lightmap,8);bind('ground',ground,6);gl.uniform1i(loc('changing'),changing?1:0);bind('tileMap',pages.table,4);bind('atlas',atlas.z,5);bind('maps',maps,0,A);bind('shadow',shadow.z,1);bind('lettering',lettering,2);bind('mirrorTex',pass===1?null:reflection.rgb,3)
   }
   gl.drawElements(gl.TRIANGLES,pass?count:casters,gl.UNSIGNED_INT,0)
@@ -172,7 +188,7 @@ async function start(){
   data=m.HEAPF32.subarray(ptr,ptr+128)
   if(hour!==m._currentMode()||changing||data[76]<1){
    changing=data[76]<1;
-   hour=m._currentMode();pages.reset();draw(shadow,0)
+   hour=m._currentMode();pages.reset();draw(shadow,0);updateLighting()
    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===hour))
   }
   gl.useProgram(sun);gl.bindVertexArray(vao);gl.enable(gl.DEPTH_TEST)
