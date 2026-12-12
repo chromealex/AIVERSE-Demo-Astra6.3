@@ -25,7 +25,10 @@ float contact(float d){
  return hit*(1.-smoothstep(10.,22.,d));
 }
 void main(){
- vec3 c=texture(picture,uv).rgb;
+ // Scene alpha separates the hall from the exterior, which already
+ // includes the sky model's aerial perspective.
+ vec4 sampleColor=texture(picture,uv);
+ vec3 c=sampleColor.rgb;
  float d=depth(uv),occ=0.;
  vec3 bloom=vec3(0);
  vec2 a=vec2(.93,.37);
@@ -49,13 +52,21 @@ void main(){
  }
  fog.rb/=sum;
  float dist=min(d*length(vec3((uv-.5)*vec2(size.x/size.y,1.)*1.24,1)),55.);
- float trans=exp(-(.017+.006*phase.x)*dist);
+ float trans=exp(-(.014+.005*phase.x)*min(dist,26.));
  vec3 light=c*c*2.4*(1.-occ*.074);
  light*=1.-.52*contact(d);
  vec3 mist=phase.w*vec3(.012,.024,.054)+phase.z*vec3(.2,.102,.069)+phase.x*vec3(.095,.092,.107)+phase.y*vec3(.13,.17,.215);
  vec3 beam=phase.w*vec3(.09,.16,.33)+phase.z*vec3(1.,.42,.16)+phase.y*vec3(1.,.94,.83)+phase.x*vec3(1.,.758,.482);
- float outdoors=smoothstep(12.,46.,dist);
- light=mix(mist,light,mix(trans,1.,outdoors*.89))+beam*fog.r*min(dist,17.)*.015*(1.-outdoors);
+ float outdoors=1.-sampleColor.a;
+ light=mix(mist,light,mix(trans,1.,outdoors))+beam*fog.r*min(dist,17.)*.015*(1.-outdoors);
+ // Preserve detail in the toe of the curve under moonlight. Low-light
+ // vision also loses much of the ochre saturation of the dry grass.
+ if(outdoors>0.&&phase.w>0.&&d<7000.){
+  float value=dot(light,vec3(.2126,.7152,.0722));
+  float dark=1.-smoothstep(.025,.16,value);
+  vec3 moonlit=vec3(.78,.93,1.1)*(value+.005);
+  light=mix(light,moonlit,phase.w*dark*.77);
+ }
  vec4 dir=vp*vec4(sun,0.);
  vec2 offset=(uv-.5-.5*dir.xy/max(.001,dir.w))*vec2(size.x/size.y,1.);
  float gap=length(offset);
@@ -67,7 +78,7 @@ void main(){
  float source=phase.x*smoothstep(.04,.21,dir.w)*smoothstep(0.,.04,border)*opening;
  vec3 glow=vec3(1.,.703,.29);
  light+=glow*source*(.2*aureole+.21*star+2.7*exp(-gap*73.));
- light+=phase.x*glow*fog.r*(.032+min(dist,17.)*.016*aureole);
+ light+=sampleColor.a*phase.x*glow*fog.r*(.032+min(dist,17.)*.016*aureole);
  light+=bloom*(.013+.018*phase.x)+vec3(1.,.58,.26)*fog.b*fog.b*.39;
  vec2 v=uv*(1.-uv);
  light*=.58+.52*pow(16.*v.x*v.y,.28);
