@@ -49,17 +49,30 @@ void main(){
  }
  fog.rb/=sum;
  float dist=min(d*length(vec3((uv-.5)*vec2(size.x/size.y,1.)*1.24,1)),55.);
- float trans=exp(-.017*dist);
+ float trans=exp(-(.017+.006*phase.x)*dist);
  vec3 light=c*c*2.4*(1.-occ*.074);
  light*=1.-.52*contact(d);
- vec3 mist=phase.w*vec3(.012,.024,.054)+phase.z*vec3(.2,.102,.069)+(phase.x+phase.y)*vec3(.13,.17,.215);
+ vec3 mist=phase.w*vec3(.012,.024,.054)+phase.z*vec3(.2,.102,.069)+phase.x*vec3(.095,.092,.107)+phase.y*vec3(.13,.17,.215);
  vec3 beam=phase.w*vec3(.09,.16,.33)+phase.z*vec3(1.,.42,.16)+phase.y*vec3(1.,.94,.83)+phase.x*vec3(1.,.758,.482);
  float outdoors=smoothstep(12.,46.,dist);
  light=mix(mist,light,mix(trans,1.,outdoors*.89))+beam*fog.r*min(dist,17.)*.015*(1.-outdoors);
- light+=bloom*.013+vec3(1.,.58,.26)*fog.b*fog.b*.39;
+ vec4 dir=vp*vec4(sun,0.);
+ vec2 offset=(uv-.5-.5*dir.xy/max(.001,dir.w))*vec2(size.x/size.y,1.);
+ float gap=length(offset);
+ float aureole=exp(-gap*4.8);
+ float star=pow(abs(cos(5.*atan(offset.y,offset.x)+.62)),35.)*exp(-gap*13.);
+ vec2 diskUV=.5+.5*dir.xy/max(.001,dir.w);
+ float border=min(min(diskUV.x,diskUV.y),min(1.-diskUV.x,1.-diskUV.y));
+ float opening=smoothstep(.29,.76,textureLod(picture,diskUV,4.).g);
+ float source=phase.x*smoothstep(.04,.21,dir.w)*smoothstep(0.,.04,border)*opening;
+ vec3 glow=vec3(1.,.703,.29);
+ light+=glow*source*(.2*aureole+.21*star+2.7*exp(-gap*73.));
+ light+=phase.x*glow*fog.r*(.032+min(dist,17.)*.016*aureole);
+ light+=bloom*(.013+.018*phase.x)+vec3(1.,.58,.26)*fog.b*fog.b*.39;
  vec2 v=uv*(1.-uv);
  light*=.58+.52*pow(16.*v.x*v.y,.28);
  vec3 result=pow(curve(max(light-.005,0.)*1.03),vec3(.4545));
- result+=.028*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.005837))))-.5);
+ // Sub-LSB dither removes the fixed grain pattern on smooth sky gradients.
+ result+=.0033*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.005837))))-.5);
  color=vec4(result,1);
 }

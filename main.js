@@ -1,7 +1,12 @@
 import {virtualShadows} from './pages.js'
 const canvas=document.querySelector('canvas'),load=document.querySelector('#load'),help=document.querySelector('aside')
 const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
-const source=f=>fetch(f).then(r=>r.text())
+const release='physical-sky-1'
+const asset=f=>fetch(f+'?v='+release).then(response=>{
+ if(!response.ok)throw Error('Failed to load '+f+' ('+response.status+')')
+ return response
+})
+const source=f=>asset(f).then(r=>r.text())
 const head='#version 300 es\nprecision highp float;precision highp int;\n'
 const quad=`out vec2 uv;void main(){uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(uv*2.-1.,0,1);}`
 function program(v,f){
@@ -63,37 +68,34 @@ function sign(){
 }
 async function start(){
  if(!gl)throw Error('WebGL 2 required')
- const [m,vert,frag,air,post,dustVert,resolveFrag,small]=await Promise.all([Hall(),...['scene.vert','scene.frag','haze.frag','post.frag','dust.vert','resolve.frag'].map(source),Promise.all(names.map(n=>read(n+'-sm')))])
+ const [m,vert,frag,air,post,dustVert,resolveFrag,small]=await Promise.all([Hall({locateFile:name=>name+'?v='+release}),...['scene.vert','scene.frag','haze.frag','post.frag','dust.vert','resolve.frag'].map(source),Promise.all(names.map(n=>read(n+'-sm')))])
  const sky=await source('sky.glsl'),trace=await source('trace.glsl')
- const tree=gl.createTexture(),records=new Float32Array(await (await fetch("assets/trace.bin")).arrayBuffer())
+ const tree=gl.createTexture(),records=new Float32Array(await (await asset("assets/trace.bin")).arrayBuffer())
  gl.bindTexture(T,tree);gl.texImage2D(T,0,gl.RGBA32F,1024,records.length/4096,0,gl.RGBA,gl.FLOAT,records)
  gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(T,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
- const skyPass=program(quad,frag.slice(0,frag.indexOf('in vec3 p,'))+`
- in vec2 uv;
- out vec4 color;
- uniform mat4 inv;
- uniform vec3 eye,sun;
- uniform vec4 phase;
- uniform int pass;
- ${frag.slice(frag.indexOf('float hash'),frag.indexOf('// SKY'))}
- ${sky}
- void main(){
-  vec4 q=inv*vec4(uv*2.-1.,1.,1.);
-  vec3 ray=normalize(q.xyz/q.w-eye);
-  if(pass==1)ray.y=-ray.y;
-  vec3 L=atmosphere(ray,sun,phase.w)*mix(vec3(1.),vec3(1.4,.51,.24),phase.z);
-  color=vec4(sqrt(clamp(L/2.4,0.,1.)),1.);
- }`)
+ const shaderText=ptr=>new TextDecoder().decode(m.HEAPU8.subarray(ptr,m.HEAPU8.indexOf(0,ptr)))
+ const skyPass=program(quad.replaceAll('uv','uv0').replace('0,1);','1,1);'),
+  sky.replace('// ENGINE_HELPERS',shaderText(m._skyHelpers())).replace('// ENGINE_BODY',shaderText(m._skyBody())))
+ const skyUniforms=['celX','celY','celZ','moon','sun','air','layer','moonLight']
+ function skyBackground(dst,pass){
+  gl.useProgram(p=skyPass);gl.bindVertexArray(null)
+  gl.depthFunc(gl.LEQUAL);gl.depthMask(false)
+  mat('invVP',pass===1?7:1)
+  gl.uniform2f(loc('size'),dst.w,dst.h);gl.uniform1f(loc('time'),performance.now()*.001)
+  skyUniforms.forEach((name,i)=>gl.uniform4fv(loc(name),data.subarray(80+i*4,84+i*4)))
+  gl.drawArrays(gl.TRIANGLES,0,3)
+  gl.depthMask(true);gl.depthFunc(gl.LESS)
+ }
  const grass=program(await source('grass.vert'),`in vec3 blade;uniform vec4 phase;out vec4 color;
  void main(){
   vec3 lit=phase.x*vec3(1.,.86,.62)+phase.y*vec3(1.17,1.14,1.06)+phase.z*vec3(1.,.55,.29)+phase.w*vec3(.14,.26,.45);
   color=vec4(blade*lit*.85,1.);
  }`)
- const geometry=program(vert,frag.replace('// SKY',sky+trace)),sun=program(vert,'void main(){}'),volume=program(quad,air),compose=program(quad,post)
+ const geometry=program(vert,frag.replace('// SKY',trace)),sun=program(vert,'void main(){}'),volume=program(quad,air),compose=program(quad,post)
  const dust=program(dustVert,`in float glow;out vec4 color;
  void main(){float v=glow*(1.-smoothstep(.0,.5,length(gl_PointCoord-.5)));color=vec4(v,v*.85,v*.61,1);}`)
  const resolve=program(quad,resolveFrag)
- const [uvFile,baked]=await Promise.all([fetch("assets/uv.bin").then(r=>r.arrayBuffer()),createImageBitmap(await(await fetch("assets/light.png")).blob(),{premultiplyAlpha:"none",colorSpaceConversion:"none"})])
+ const [uvFile,baked]=await Promise.all([asset("assets/uv.bin").then(r=>r.arrayBuffer()),createImageBitmap(await(await asset("assets/light.png")).blob(),{premultiplyAlpha:"none",colorSpaceConversion:"none"})])
  const lightmap=gl.createTexture();gl.bindTexture(T,lightmap)
  gl.texImage2D(T,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,baked);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR);baked.close()
  const count=m._init(),casters=m._casters(),vao=gl.createVertexArray()
@@ -140,14 +142,16 @@ async function start(){
   gl.clearColor(.91-.83*data[75],.947-.81*data[75],1-.74*data[75],1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   gl.uniform2f(loc('size'),dst.w,dst.h)
  }
- function draw(dst,pass){
-  begin(dst,pass?skyPass:sun)
-  if(pass){
-   gl.disable(gl.DEPTH_TEST);gl.bindVertexArray(null)
-   mat('inv',1);gl.uniform3fv(loc('eye'),data.subarray(64,67));gl.uniform1i(loc('pass'),pass)
-   gl.drawArrays(gl.TRIANGLES,0,3)
-   gl.useProgram(p=geometry);gl.uniform4fv(loc('phase'),data.subarray(72,76));gl.uniform3fv(loc('sun'),data.subarray(68,71));gl.uniform2f(loc('size'),dst.w,dst.h)
+ // Test the positive vertex of the yard bounds against the camera frustum.
+ function visible(x,y,z,X,Y,Z){
+  for(let k=0;k<3;k++)for(const sign of [-1,1]){
+   const a=data[3]+sign*data[k],b=data[7]+sign*data[4+k],c=data[11]+sign*data[8+k]
+   if(a*(a>0?X:x)+b*(b>0?Y:y)+c*(c>0?Z:z)+data[15]+sign*data[12+k]<0)return false
   }
+  return true
+ }
+ function draw(dst,pass){
+  begin(dst,pass?geometry:sun)
   gl.enable(gl.DEPTH_TEST);gl.bindVertexArray(vao)
   mat('vp',[2,3,0][pass]);gl.uniform1i(loc('pass'),pass)
   if(pass){
@@ -155,16 +159,17 @@ async function start(){
    bind('tree',tree,9);bind('heights',relief,7,A);bind('gi',lightmap,8);bind('ground',ground,6);gl.uniform1i(loc('changing'),changing?1:0);bind('tileMap',pages.table,4);bind('atlas',atlas.z,5);bind('maps',maps,0,A);bind('shadow',shadow.z,1);bind('lettering',lettering,2);bind('mirrorTex',pass===1?null:reflection.rgb,3)
   }
   gl.drawElements(gl.TRIANGLES,pass?count:casters,gl.UNSIGNED_INT,0)
-  if(pass===2){
+  if(pass===2&&visible(10,-1,-38,46,2,34)){
    gl.bindVertexArray(null);gl.useProgram(p=grass);mat('vp',0)
    gl.uniform1f(loc('time'),performance.now()*.001);gl.uniform4fv(loc('phase'),data.subarray(72,76));gl.uniform3fv(loc('eye'),data.subarray(64,67))
    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,8,138000)
   }
+  if(pass)skyBackground(dst,pass)
   if(pass===1){gl.bindTexture(T,dst.rgb);gl.generateMipmap(T)}
  }
  function render(dt){
   const ptr=m._frame(dt,screen.w/screen.h)/4
-  data=m.HEAPF32.subarray(ptr,ptr+80)
+  data=m.HEAPF32.subarray(ptr,ptr+128)
   if(hour!==m._currentMode()||changing||data[76]<1){
    changing=data[76]<1;
    hour=m._currentMode();pages.reset();draw(shadow,0)
@@ -175,7 +180,8 @@ async function start(){
    gl.uniformMatrix4fv(gl.getUniformLocation(sun,'vp'),false,crop)
    gl.drawElements(gl.TRIANGLES,casters,gl.UNSIGNED_INT,0)
   })
-  draw(reflection,1);draw(scene,2)
+  if(visible(-10.5,-.01,-24.5,10.5,.01,24.5))draw(reflection,1)
+  draw(scene,2)
   gl.bindVertexArray(null)
   gl.useProgram(p=dust);mat('vp',0);mat('light',2);bind('shadow',shadow.z,1)
   gl.uniform1f(loc('time'),performance.now()*.001)
