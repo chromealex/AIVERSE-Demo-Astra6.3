@@ -44,8 +44,8 @@ float shade(vec3 N){
 void main(){
  if(pass==1&&p.y<-.001)discard;
  vec3 N=normalize(n),A=abs(N),V=normalize(eye-p);
- vec3 ambient=phase.x*vec3(1.)+phase.y*vec3(1.13,1.17,1.25)+phase.z*vec3(.96,.57,.45)+phase.w*vec3(.076,.143,.29);
- vec3 solar=phase.x*vec3(1.,.75,.45)+phase.y*vec3(1.,.945,.84)+phase.z*vec3(1.25,.408,.107)+phase.w*vec3(.065,.13,.31);
+ vec3 ambient=phase.x*vec3(.53,.54,.64)+phase.y*vec3(1.13,1.17,1.25)+phase.z*vec3(.96,.57,.45)+phase.w*vec3(.076,.143,.29);
+ vec3 solar=phase.x*vec3(1.63,1.08,.44)+phase.y*vec3(1.,.945,.84)+phase.z*vec3(1.25,.408,.107)+phase.w*vec3(.065,.13,.31);
  vec3 horizon=phase.w*vec3(.039,.058,.123)+phase.z*vec3(1.95,.68,.29)+(phase.x+phase.y)*vec3(.86,1.08,1.36);
  if(id>=14&&id<19){
   vec3 ray=-V;
@@ -113,22 +113,24 @@ void main(){
    B=normalize((py*dx.x-px*dy.x)*sign(det));
   }
  }
+ // The painted loading doors are rough enough to resolve only diffuse light.
+ bool gate=abs(p.z)>23.5&&abs(p.x)<3.05;
  float relief=1.;
- if(pass==2&&distance(eye,p)<11.&&(id<=5||id==10)){
+ if(pass==2&&!gate&&distance(eye,p)<7.&&(id==0||id==1||id==2||id==5)){
   float amplitude=id==1?.007:id==0?.015:id==5?.006:.0035;
-  float fade=1.-smoothstep(5.,11.,distance(eye,p));
+  float fade=1.-smoothstep(3.,7.,distance(eye,p));
   vec2 slopeUV=vec2(dot(V,U),dot(V,B))*amplitude*fade/(scale*max(.18,dot(N,V)));
   vec2 a=tc+slopeUV*.3;
   float t=0.;
   float lod=max(id==1?2.:1.,log2(max(length(dx),length(dy))*float(textureSize(heights,0).x))-.42);
-  for(int i=0;i<20;i++){
+  for(int i=0;i<12;i++){
    float h=textureLod(heights,vec3(a-slopeUV*t,layer*.5),lod).r;
    if(t>=1.-h)break;
-   t+=.05;
+   t+=1./12.;
   }
   for(int i=0;i<4;i++){
    float h=textureLod(heights,vec3(a-slopeUV*t,layer*.5),lod).r;
-   t+=(t<1.-h?1.:-1.)*(.025/exp2(float(i)));
+   t+=(t<1.-h?1.:-1.)*(.0416667/exp2(float(i)));
   }
   tc=a-slopeUV*t;
   relief=1.-fade*clamp((t-.36)*(id==1?.58:.54),-.07,.53);
@@ -238,7 +240,7 @@ void main(){
   float fres=pow(1.-clamp(dot(N,V),0.,1.),4.);
   radiance=mix(radiance,refl*refl*2.4*grounding,mix(.008,.33,wet)+fres*mix(.014,.56,wet));
  }
- if(pass==2&&(id==3||id==4||id==10)&&distance(eye,p)<7.){
+ if(pass==2&&!gate&&(id==3||id==4||id==10)&&bump.b<.57&&distance(eye,p)<5.){
   vec4 hit=glossyRay(p+n*.013,reflect(-V,normalize(mix(n,N,.38))));
   float fres=pow(1.-clamp(dot(n,V),0.,1.),4.);
   radiance+=hit.rgb*ambient*(.055+.16*fres)*(1.-bump.b)*hit.a;
@@ -251,7 +253,10 @@ void main(){
   float skyline=1.5+3.*noise(vec2(floor((uv.x-V.z*7.)*.19),5.));
   float outside=smoothstep(-1.,1.,p.y-6.*V.y-skyline);
   grime*=mix(.48,1.,seal)*(.69+.56*streak)*mix(.39,1.14,outside);
-  radiance=ambient*tint*grime*grime*(p.x< -9.9?vec3(3.6,3.13,2.38):vec3(1.24,1.57,1.86));
+  float forward=max(0.,dot(-V,sun));
+  float glare=pow(forward,18.)*phase.x;
+  radiance=ambient*tint*grime*grime*(p.x< -9.85?vec3(5.8,4.87,3.22):vec3(.79,1.1,1.37));
+  radiance+=vec3(2.4,1.85,.88)*glare*grime;
  }
  if(id==8)radiance=mix(tint*tint*4.,vec3(2.4,1.55,.47),phase.w);
  if(pass==1)radiance=mix(radiance,ambient*vec3(.13,.17,.22),1.-exp(-.015*distance(eye,p)));

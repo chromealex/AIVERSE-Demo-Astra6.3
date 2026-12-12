@@ -1,3 +1,4 @@
+#include "clerestory.h"
 void pallet(V p,float a){
  quat q=turn(a);
  auto board=[&](V off,V dim,float tone){box(p+q.rotate(off),dim,Wood,V{.84,.85,.82}*tone,q);};
@@ -15,7 +16,7 @@ void scene(){
   float x=s*10.15;
   auto wall=[&](float z,float len){
    box({x,1.08,z},{.35,2.16,len},Brick,white);
-   box({x,8.48,z},{.35,2.18,len},Brick,grey);
+   box({x,9.275,z},{.35,.59,len},Brick,grey);
    box({s*9.94,2.13,z},{.42,.16,len},Cement,grey);
   };
   if(s<0)wall(0,48);else{wall(-12,24);wall(18,12);breach();}
@@ -25,14 +26,16 @@ void scene(){
    box({s*9.62,4.8,z},{.44,9.6,.6},Cement,grey);
    if(z==24)break;
    if(s==1&&z==0)continue;
+   fanlight(s,z+3);
    for(int k=0;k<=8;k++){
-    box({s*9.926,4.76,z+.65+.5875*k},{.1,5.24,k%4?.041:.09});
+    box({s*9.926,4.11,z+.65+.5875*k},{.1,3.94,k%4?.041:.09});
     if(k<8)for(int j=0;j<8;j++){
      if(rnd()<.075)continue;
+     if(j>=6){rnd();continue;}
      box({s*9.969,2.485+.65*j,z+.944+.5875*k},{.014,.615,.563},Glass,white*(.44+rnd()*.56));
     }
    }
-   for(int j=0;j<=8;j++)box({s*9.899,2.16+j*.65,z+3},{.12,j%4?.042:.1,4.86});
+   for(int j=0;j<=6;j++)box({s*9.899,2.16+j*.65,z+3},{.12,j%4?.042:.1,4.86});
   }
   // Loading doors and clerestory
   float z=s*24.16;

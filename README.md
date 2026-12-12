@@ -1,5 +1,7 @@
 # Depot 07
 
+[Explore the WebGL demo on GitHub Pages](https://chromealex.github.io/AIVERSE-Demo-Astra6.3/)
+
 A first-person walk through an abandoned 20 × 48 m warehouse on the edge of a dry industrial plain. Follow the old crane rails to the collapsed eastern wall. Beyond the access road, the skyline starts about 1.8 km away.
 
 ![Morning light on the wet warehouse floor](screens/morning.jpg)
@@ -29,10 +31,12 @@ Use the buttons while paused or the number keys while walking. Each change blend
 - AIVERSE supplies ECS, InputFlow, procedural mesh construction, camera math and GI acceleration structures. The demo has its own WebGL 2 renderer. C++ gameplay and geometry generation run in WebAssembly.
 - All geometry and materials are generated from source in this repository. Four original materials use 4096 × 4096 color, normal/roughness and height maps. Smaller copies appear first. The desktop build streams the full maps in the background. The texture arrays alone use about 768 MiB once loaded.
 - The sun uses a 4096² base depth map and a virtual grid of 32 × 32 shadow pages. An atlas holds 64 nearby pages. A moving sun uses the base map during transitions. Contact shadows use the camera depth buffer.
-- The hybrid lighting path uses AIVERSE GiGpuBvh for a static indirect-light bake with 64 rays per sample. The four modes tint this shared bake. Nearby metal uses real-time software ray queries against a simplified 7,548-triangle BVH. Puddles use a separate full-resolution mirrored view.
-- The sky integrates approximate Rayleigh and Mie scattering. Sunlight and the 14 hanging lights scatter through the air up to the visible surface. The light presets are artistic and do not simulate a calendar or latitude.
+- The hybrid lighting path uses AIVERSE GiGpuBvh for a static indirect-light bake with 64 rays per sample. The four modes tint this shared bake. Nearby smooth metal uses real-time software ray queries against a simplified 7,116-triangle BVH. Rough loading doors use direct specular lighting. Puddles use a separate full-resolution mirrored view.
+- The WebGL host uses AIVERSE’s PhysicalSky shader body, optical helpers and celestial evaluation directly from the SDK via WebAssembly. The far-depth pass renders the atmosphere, clouds, stars and moon for both camera views. Sunlight and the 14 hanging lights scatter through the air up to the visible surface. The light presets are artistic and do not simulate a calendar or latitude.
 
 ![Warehouse at night](screens/night.jpg)
+
+![Moon and stars above the trees](screens/moon.jpg)
 
 ## Rebuild
 
@@ -63,3 +67,5 @@ The first build, art revisions and browser checks took **47 min 5 s** of elapsed
 Counters are cumulative through the final pre-publication check on 12 December 2026. Cached input is a subset of input. The total includes context reused across turns.
 
 Local verification in Chrome at 1600 × 900 covered first and repeat loads, entering during texture streaming, pointer capture, walking, looking, pause and all four lighting modes. A 60-frame sample averaged about 60 fps on the development machine. Performance depends on hardware and resolution.
+
+In the PhysicalSky update, a separate local Chrome check facing the loading doors at 2266 × 1168 averaged 17.9 fps before the material and visibility optimizations and 60.3 fps afterwards. Both runs used Day lighting and the same camera path.

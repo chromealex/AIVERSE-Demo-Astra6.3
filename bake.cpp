@@ -13,7 +13,7 @@ std::vector<Patch> patches;
 constexpr int width=2048;
 struct Pixel{uint8_t r,g,b,a;};
 Pixel pixels[width*width];
-V sunDir=normalize({-1,.59,-.48});
+V sunDir=normalize({-1,.441,-.786});
 float4 point(V a){return {a.x,a.y,a.z,0};}
 void construct(){
  std::vector<GiGpuBvhTri> packed;

@@ -7,6 +7,8 @@
 #define EMSCRIPTEN_KEEPALIVE
 #endif
 #include <random>
+#include "engine/render/PhysicalSky.h"
+#include "engine/render/PhysicalSkyShaders.h"
 using namespace aiverse;
 using namespace aiverse::render;
 using namespace aiverse::lib::gameplay::inputflow;
@@ -16,7 +18,7 @@ World world;
 InputFlow flow;
 Model model;
 Entity viewer;
-struct CameraPose{V pos{1,1.64,18};float yaw=-.19,pitch=.045,walk=0;V velocity{};};
+struct CameraPose{V pos{1,1.64,18};float yaw=-.405,pitch=.021,walk=0;V velocity{};};
 struct Solid{float x,z,w,d;};
 struct Part{uint32_t start,count;};
 // Soft visibility from static footprints. One texel covers 2.5 cm.
@@ -158,7 +160,31 @@ API void cancel(){flow.cancelAll();flow.update(0);world.get<CameraPose>(viewer).
 API void* verts(){return model.vertices.data();}
 API void* inds(){return model.indices.data();}
 API int bytes(){return model.vertices.size()*sizeof(ModelVertex);}
-mat4 matrices[5];
+// Supply the original AIVERSE shader literals via Wasm. Local WebGL code
+// only handles target encoding, depth routing and the reflection transform.
+API const char* skyHelpers(){return physicalsky::helpers;}
+API const char* skyBody(){return physicalsky::body;}
+mat4 matrices[8];
+void updateSky(V key){
+ PhysicalSkySettings settings;
+ settings.enabled=true;settings.moonPhase=.5;settings.moonTilt=0;
+ settings.moonSize=3.4;settings.coverage=.405;settings.sunRadiance=17;
+ settings=sanitizePhysicalSky(settings);
+ float dark=phases[3];
+ V sd=normalize(V{key.x*(1-2*dark),key.y*(1-2*dark),key.z*(1-2*dark)+sinf(dark*3.14159265f)});
+ auto celestial=evaluatePhysicalSkyCelestial(settings,sd);
+ auto row=[](V dir,float extra,float* out){
+  out[0]=dir.x;out[1]=dir.y;out[2]=dir.z;out[3]=extra;
+ };
+ row(celestial.axisX,0,matrices[5].m);
+ row(celestial.axisY,0,matrices[5].m+4);
+ row(celestial.pole,0,matrices[5].m+8);
+ row(celestial.moonDir,celestial.moonRadius,matrices[5].m+12);
+ row(sd,settings.anisotropy,matrices[6].m);
+ row({settings.rayleigh,settings.mie,settings.sunRadiance},0,matrices[6].m+4);
+ row({settings.cloudBase,settings.cloudThickness,settings.cloudScale},settings.coverage,matrices[6].m+8);
+ row({celestial.moonIllumination,settings.moonBrightness,dark},1,matrices[6].m+12);
+}
 API float* frame(float dt,float aspect){
  flow.update(dt);
  auto val=[](const char* a){auto s=flow.state(a);return s?s->value.x:0.f;};
@@ -180,7 +206,7 @@ API float* frame(float dt,float aspect){
  mat4 proj=mat4::perspective(1.11f,aspect,.072f,7300,false);
  matrices[0]=proj*mat4::lookAt(eye,eye+dir,up);
  matrices[1]=matrices[0].inverse();
- V angles[]={{-1,.59,-.48},{-.72,1.14,.28},{1,.43,-.29},{1,.55,-.58}};
+ V angles[]={{-1,.441,-.786},{-.72,1.14,.28},{1,.43,-.29},{1,.55,-.58}};
  progress=std::min(1.f,progress+dt/2.35f);
  float blend=progress*progress*(3-2*progress);
  V sun{};
@@ -190,10 +216,10 @@ API float* frame(float dt,float aspect){
   sun+=normalize(angles[i])*phases[i];
  }
  matrices[4].m[12]=progress;
- sun=normalize(sun);
+ sun=normalize(sun);updateSky(sun);
  matrices[2]=mat4::ortho(-31,31,-25,25,1,120,false)*mat4::lookAt(sun*60,{0,0,0},up);
  mat4 mirror;mirror.m[5]=-1;
- matrices[3]=matrices[0]*mirror;
+ matrices[3]=matrices[0]*mirror;matrices[7]=mirror*matrices[1];
  matrices[4].m[0]=eye.x;matrices[4].m[1]=eye.y;matrices[4].m[2]=eye.z;
  matrices[4].m[4]=sun.x;matrices[4].m[5]=sun.y;matrices[4].m[6]=sun.z;
  return matrices[0].m;
