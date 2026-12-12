@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Depot 07 · AIVERSE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101517;color:#fff;font:14px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair;outline:none}
+aside{position:fixed;inset:auto 0 0;padding:72px 4vw 4vh;background:linear-gradient(transparent,#070a0dd9);display:flex;align-items:end;justify-content:space-between;pointer-events:none;transition:opacity .28s}
+small{font:11px monospace;letter-spacing:3px;color:#efc480}
+h1{font:600 clamp(26px,3vw,54px) system-ui;letter-spacing:.04em;margin:4px 0}
+p{margin:0;color:#fffd;line-height:2}b{font:600 13px monospace;color:#fff}
+#load{position:fixed;inset:0;display:grid;place-items:center;letter-spacing:3px;background:#101517;pointer-events:none;text-align:center}
+@media(max-width:720px){aside{display:block}}
+nav{position:fixed;right:4vw;top:4vh;display:flex;background:#11171ad9;padding:4px;border:1px solid #fff3;border-radius:6px}
+button{color:#fff;background:none;cursor:pointer;border:none;padding:10px 14px;border-radius:3px;font:13px system-ui}button:hover{background:#ffffff24}button[aria-pressed=true]{color:#25201b;background:#efc480}
+</style>
+<canvas tabindex="0"></canvas>
+<nav aria-label="Time of day"><button aria-pressed="true">1 Morning</button><button>2 Day</button><button>3 Evening</button><button>4 Night</button></nav><aside><div><small>AIVERSE &nbsp; / &nbsp; 07</small><h1>DEPOT 07</h1><p id="entry">Click to explore</p></div>
+<p><b>WASD</b> &nbsp; Move　 <b>Mouse</b> &nbsp; Look　 <b>Shift</b> &nbsp; Run　 <b>Esc</b> &nbsp; Pause</p></aside>
+<div id="load">DEPOT 07　 /　 LOADING</div>
+<script src="hall.js"></script><script type="module" src="main.js"></script></html>

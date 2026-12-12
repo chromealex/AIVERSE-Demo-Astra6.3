@@ -1,0 +1,65 @@
+in vec2 uv;
+uniform highp sampler2D depthTex;
+uniform sampler2D picture,haze;
+uniform vec2 size;
+uniform mat4 vp;
+uniform vec3 sun;
+uniform vec4 phase;
+out vec4 color;
+float depth(vec2 p){return .072/(1.0000099-texture(depthTex,p).r);}
+vec3 curve(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
+// Trace short light rays against the front depth layer for fine occluders.
+float contact(float d){
+
+ vec4 start=vec4(uv*2.-1.,0.,1.)*d;
+ vec4 ray=vp*vec4(sun,0.);
+ float hit=0.;
+ for(int i=1;i<=12;i++){
+  float t=float(i)/12.;
+  vec4 q=start+ray*(.38*t*t+.01);
+  vec2 tc=q.xy/q.w*.5+.5;
+  float dz=q.w-depth(tc);
+  float mask=smoothstep(.007+d*.0007,.024+d*.001,dz)*(1.-smoothstep(.085,.24,dz));
+  hit=max(hit,mask*(1.-t*t));
+ }
+ return hit*(1.-smoothstep(10.,22.,d));
+}
+void main(){
+ vec3 c=texture(picture,uv).rgb;
+ float d=depth(uv),occ=0.;
+ vec3 bloom=vec3(0);
+ vec2 a=vec2(.93,.37);
+ for(int i=0;i<12;i++){
+  a=mat2(-.737,.675,-.675,-.737)*a;
+  float t=(float(i)+1.)/12.;
+  vec2 du=a*t*min(82.,size.y*.4/d)/size;
+  float l=d-depth(uv+du),r=d-depth(uv-du);
+  float dif=min(abs(l),abs(r));
+  occ+=smoothstep(.007,.078,l+r)*(1.-smoothstep(.2,1.3,max(abs(l),abs(r))))/(1.+dif);
+  vec3 b=textureLod(picture,uv+a*t*.012,3.8).rgb;
+  bloom+=max(b*b-.28,0.);
+ }
+ vec3 fog=texture(haze,uv).rgb;
+ float sum=1.;
+ for(int i=0;i<8;i++){
+  a=mat2(.707,.707,-.707,.707)*a;
+  vec3 neighbor=texture(haze,uv+a*3.1/size).rgb;
+  float weight=1.-smoothstep(.001,.009,abs(fog.g-neighbor.g));
+  fog.rb+=weight*neighbor.rb;sum+=weight;
+ }
+ fog.rb/=sum;
+ float dist=min(d*length(vec3((uv-.5)*vec2(size.x/size.y,1.)*1.24,1)),55.);
+ float trans=exp(-.017*dist);
+ vec3 light=c*c*2.4*(1.-occ*.074);
+ light*=1.-.52*contact(d);
+ vec3 mist=phase.w*vec3(.012,.024,.054)+phase.z*vec3(.2,.102,.069)+(phase.x+phase.y)*vec3(.13,.17,.215);
+ vec3 beam=phase.w*vec3(.09,.16,.33)+phase.z*vec3(1.,.42,.16)+phase.y*vec3(1.,.94,.83)+phase.x*vec3(1.,.758,.482);
+ float outdoors=smoothstep(12.,46.,dist);
+ light=mix(mist,light,mix(trans,1.,outdoors*.89))+beam*fog.r*min(dist,17.)*.015*(1.-outdoors);
+ light+=bloom*.013+vec3(1.,.58,.26)*fog.b*fog.b*.39;
+ vec2 v=uv*(1.-uv);
+ light*=.58+.52*pow(16.*v.x*v.y,.28);
+ vec3 result=pow(curve(max(light-.005,0.)*1.03),vec3(.4545));
+ result+=.028*(fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.0671,.005837))))-.5);
+ color=vec4(result,1);
+}
